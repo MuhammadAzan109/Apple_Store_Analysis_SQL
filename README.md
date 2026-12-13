@@ -92,4 +92,4 @@ Released under the [MIT License](LICENSE).
 
 ## Author
 
-**[Your Name]** · [LinkedIn](https://www.linkedin.com/in/your-profile) · [GitHub](https://github.com/your-username)
+**Muhammad Azan** · [LinkedIn](https://www.linkedin.com/in/muhammad-azan-114385446/) · 
