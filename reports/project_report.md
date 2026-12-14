@@ -1,122 +1,263 @@
 # Project Report: Apple App Store SQL Analysis
 
-## 1. Objective
+## 1. Project Objective
 
-Use SQL to validate an Apple App Store dataset and explore which app characteristics are associated with higher user ratings, so that a developer or product team could decide what kind of app to build and where competition is lowest.
+This project uses SQL to validate and explore an Apple App Store dataset, with a focus on identifying app characteristics associated with higher user ratings.
 
-## 2. Data
+The analysis examines factors such as app genre, pricing, supported languages, and description length to understand how they relate to user ratings. The findings can help developers and product teams identify market opportunities, assess competition across app categories, and make more informed product decisions.
 
-| Table | Purpose |
+## 2. Dataset Overview
+
+The project uses the following tables:
+
+| Table | Description |
 |---|---|
-| `AppleStore` | One row per app: id, name, price, user rating, genre, number of supported languages, rating counts, and more |
-| `appleStore_description1` to `appleStore_description4` | The app descriptions, split across four tables |
-| `apple_store_description_combined` | **Created by the script:** the four description tables stacked into one |
+| `AppleStore` | Contains app-level information, including app ID, name, price, user rating, genre, supported languages, and rating counts. |
+| `appleStore_description1` to `appleStore_description4` | Store app descriptions distributed across four separate tables. |
+| `apple_store_description_combined` | A consolidated table created by combining the four description tables. |
 
-Columns used by the queries: `id`, `track_name`, `price`, `user_rating`, `prime_genre`, `lang_num`, `rating_count_tot` (in `AppleStore`) and `id`, `app_desc` (in the description tables). See [`data/README.md`](../data/README.md).
+**Key columns used in the analysis:**
 
-## 3. Query-by-Query Documentation
+- **AppleStore:** `id`, `track_name`, `price`, `user_rating`, `prime_genre`, `lang_num`, `rating_count_tot`
+- **Description tables:** `id`, `app_desc`
 
-All queries are in [`sql/applestoreAnalysis.sql`](../sql/applestoreAnalysis.sql).
+For additional dataset information, refer to [`data/README.md`](../data/README.md).
 
-### Step 1: Combine the description tables
+## 3. SQL Analysis and Query Documentation
+
+All SQL queries used in this project are available in [`sql/applestoreAnalysis.sql`](../sql/applestoreAnalysis.sql).
+
+### Step 1: Consolidating App Description Tables
+
+The four description tables are combined into a single table using `UNION ALL`.
 
 ```sql
 CREATE TABLE apple_store_description_combined AS
 SELECT * FROM appleStore_description1
 UNION ALL SELECT * FROM appleStore_description2
 UNION ALL SELECT * FROM appleStore_description3
-UNION ALL SELECT * FROM appleStore_description4
+UNION ALL SELECT * FROM appleStore_description4;
 ```
 
-`UNION ALL` stacks the four tables without removing rows, giving one table that can be joined to `AppleStore`.
+**Purpose:**
 
-### Step 2: Data checks
+`UNION ALL` combines the records from all four tables while retaining every row, including duplicates. This creates a consolidated description table that can subsequently be joined with the main `AppleStore` table.
 
-| Query | What it checks |
+### Step 2: Data Validation and Quality Checks
+
+Before conducting the analysis, several SQL queries are used to assess data completeness and consistency.
+
+| Validation Query | Purpose |
 |---|---|
-| `COUNT(DISTINCT id)` on `AppleStore` and on the combined table | Both tables should contain the same number of unique apps, so the join in Step 9 will not lose or duplicate apps |
-| `COUNT(*)` where `track_name`, `user_rating` or `prime_genre` is null | Missing values in the key fields of `AppleStore` |
-| `COUNT(*)` where `app_desc` is null | Missing descriptions in the combined table |
+| `COUNT(DISTINCT id)` on `AppleStore` and the combined description table | Compares the number of unique app IDs across both tables. |
+| `COUNT(*)` where `track_name`, `user_rating`, or `prime_genre` is NULL | Identifies missing values in important app-level fields. |
+| `COUNT(*)` where `app_desc` is NULL | Checks for missing app descriptions in the consolidated table. |
 
-### Step 3: Exploratory analysis
+These checks help identify potential data-quality issues before performing joins and comparisons.
 
-**3.1 Apps per genre**
+### Step 3: Exploratory Data Analysis
+
+#### 3.1 App Distribution by Genre
 
 ```sql
 SELECT prime_genre, COUNT(*) AS numApps
-FROM AppleStore GROUP BY prime_genre ORDER BY numApps DESC
+FROM AppleStore
+GROUP BY prime_genre
+ORDER BY numApps DESC;
 ```
 
-Shows which genres are the most crowded (high competition) and which are small.
+This query calculates the number of apps in each genre and ranks genres by app count.
 
-**3.2 Rating overview**
+**Analytical purpose:**
+- Identify the most populated app categories.
+- Understand how apps are distributed across genres.
+- Highlight categories with relatively fewer competing apps.
+
+#### 3.2 Overall Rating Distribution
 
 ```sql
-SELECT MIN(user_rating), MAX(user_rating), AVG(user_rating) FROM AppleStore
+SELECT
+    MIN(user_rating),
+    MAX(user_rating),
+    AVG(user_rating)
+FROM AppleStore;
 ```
 
-Gives the lowest, highest and average rating for context.
+This query calculates the minimum, maximum, and average user ratings across the dataset.
 
-### Step 4: Questions about ratings
+**Analytical purpose:**
 
-**4.1 Paid vs free apps**: a `CASE` expression labels each app `Paid` (price > 0) or `Free` and averages the rating of each group.
+Establish an overall rating baseline that provides context for subsequent comparisons between app categories and characteristics.
 
-**4.2 Number of supported languages**: apps are bucketed into fewer than 10 languages, 10 to 30 languages, and more than 30 languages, and the average rating is compared across buckets (sorted from highest to lowest).
+### Step 4: Investigating Factors Associated with App Ratings
 
-**4.3 Lowest-rated genres**: average rating per genre sorted ascending, limited to 10. These genres have the most room for a better app.
+This section explores how selected app characteristics relate to average user ratings.
 
-**4.4 Description length**: joins `AppleStore` to the combined description table on `id`, buckets the description length (`< 500` characters = Short, `500 to 1000` = medium, longer = Long) and averages the rating per bucket.
+#### 4.1 Paid vs. Free Applications
 
-### Step 5: Top app in every genre
+A `CASE` expression classifies applications into two groups:
+
+- **Paid:** Apps with a price greater than zero.
+- **Free:** Apps with a price equal to zero.
+
+The average user rating is then calculated for each group.
+
+**Analytical purpose:**
+
+Compare the average ratings of free and paid applications to investigate whether pricing status is associated with differences in user ratings.
+
+#### 4.2 Number of Supported Languages
+
+Applications are categorized according to their supported language counts:
+
+| Language Category | Classification |
+|---|---|
+| Fewer than 10 languages | Less than 10 |
+| 10–30 languages | Between 10 and 30 |
+| More than 30 languages | Greater than 30 |
+
+The average user rating is calculated for each category and sorted in descending order.
+
+**Analytical purpose:**
+
+Examine whether broader language support is associated with differences in average user ratings.
+
+#### 4.3 Lowest-Rated App Genres
+
+The average rating is calculated for each genre, with the results sorted in ascending order. The query returns the ten lowest-rated genres.
+
+**Analytical purpose:**
+
+Identify categories with comparatively lower average ratings and investigate whether they may present opportunities for improved user experiences or alternative product offerings.
+
+A lower average rating alone does not establish that a genre is underserved or less competitive; further market analysis would be required.
+
+#### 4.4 Relationship Between Description Length and Ratings
+
+The main app table is joined with the consolidated description table using the app ID.
+
+Description lengths are classified into three categories:
+
+| Description Category | Character Count |
+|---|---|
+| Short | Fewer than 500 characters |
+| Medium | 500–1,000 characters |
+| Long | More than 1,000 characters |
+
+The average user rating is then calculated for each description category.
+
+**Analytical purpose:**
+
+Explore whether app description length is associated with differences in average user ratings.
+
+### Step 5: Identifying the Highest-Rated App in Each Genre
+
+A SQL window function is used to rank applications within their respective genres.
 
 ```sql
 SELECT prime_genre, track_name, user_rating
 FROM (
-  SELECT prime_genre, track_name, user_rating,
-         RANK() OVER (PARTITION BY prime_genre
-                      ORDER BY user_rating DESC, rating_count_tot DESC) AS rank
-  FROM AppleStore
+    SELECT
+        prime_genre,
+        track_name,
+        user_rating,
+        RANK() OVER (
+            PARTITION BY prime_genre
+            ORDER BY user_rating DESC, rating_count_tot DESC
+        ) AS rank
+    FROM AppleStore
 ) AS a
-WHERE a.rank = 1
+WHERE a.rank = 1;
 ```
 
-A window function ranks the apps inside each genre by rating, using the total number of ratings as a tie-breaker, and the outer query keeps only rank 1.
+**Explanation:**
 
-## 4. Results
+- `PARTITION BY prime_genre` divides the dataset into separate genre groups.
+- `ORDER BY user_rating DESC` ranks applications by their user ratings.
+- `rating_count_tot DESC` uses the total number of ratings as a secondary ranking criterion.
+- `RANK()` assigns a ranking within each genre.
+- The outer query selects applications ranked first in their respective genres.
 
-_Add your results from running the queries here._
+This approach identifies the highest-ranked applications in each category while accounting for ties.
 
-| Analysis | Output |
+## 4. Key Results and Findings
+
+The following table provides a structured place to record the results obtained after executing the SQL queries.
+
+| Analysis | Result |
 |---|---|
-| Unique apps in `AppleStore` / combined descriptions | _…_ / _…_ |
-| Missing values found | _…_ |
-| Genre with most apps | _…_ |
-| Rating min / max / average | _…_ |
-| Average rating: Paid vs Free | _…_ vs _…_ |
-| Average rating by language bucket | _…_ |
-| Lowest-rated genres | _…_ |
-| Average rating by description length | _…_ |
+| Unique apps in `AppleStore` | _Add result_ |
+| Unique apps in combined descriptions | _Add result_ |
+| Missing values identified | _Add result_ |
+| Genre with the highest number of apps | _Add result_ |
+| Minimum user rating | _Add result_ |
+| Maximum user rating | _Add result_ |
+| Overall average user rating | _Add result_ |
+| Average rating: Paid vs. Free | _Add results_ |
+| Average rating by language category | _Add results_ |
+| Ten lowest-rated genres | _Add results_ |
+| Average rating by description length | _Add results_ |
 
-Add screenshots of the result grids to `visuals/` and embed them, for example `![Paid vs free](../visuals/paid_vs_free.png)`.
+**Visual Documentation**
 
-## 5. Notes and Limitations
+Screenshots of SQL query outputs can be stored in the `visuals/` directory and embedded in this section.
 
-1. **Run query by query.** The statements are not terminated with semicolons, so executing the whole file at once fails with a syntax error. Select and run each query individually, or add semicolons to run it as a script.
-2. **Run Step 1 first.** The data checks and the description-length query use `apple_store_description_combined`, which the first statement creates.
-3. **Mislabelled bucket.** In the language query the last `CASE` branch is labelled `'<30 languages'` but represents apps with more than 30 languages (a likely typo for `'>30 languages'`). The other labels also contain the spelling `langauges`.
-4. **Zero ratings.** If unrated apps are stored with `user_rating = 0`, they lower the averages in every group. Filtering them out and re-running would show whether the conclusions change.
-5. **Averages are not correlations.** Comments in the script say "check if there is correlation", but the queries compare group averages. They show association only.
-6. **Ties.** `RANK()` returns every app that ties for first place, so a genre can appear more than once.
-7. **Dialect.** Written for SQLite; window functions need version 3.25 or later. Other databases (MySQL, PostgreSQL) support the same constructs but may need small syntax changes.
+Example:
 
-## 6. Conclusions
+```markdown
+![Paid vs. Free App Ratings](../visuals/paid_vs_free.png)
+```
 
-_Add your conclusions after reviewing the results._ The queries are set up to support recommendations such as which genre is least competitive, whether charging for an app or adding languages relates to rating, and which apps set the benchmark in each genre.
+Recommended visual outputs include:
 
-## 7. Next Steps
+- App distribution by genre.
+- Average ratings for paid and free applications.
+- Average ratings by supported-language category.
+- Lowest-rated app genres.
+- Average ratings by description-length category.
+- Highest-rated applications in each genre.
 
-- Remove unrated apps and re-run the comparisons.
-- Combine factors (price type × language bucket × genre).
-- Add rating counts, content rating and app size to the analysis.
-- Create views for the combined tables and repeated `CASE` logic.
-- Present the results in a dashboard.
+*Note: Actual numerical findings and visual outputs should be added after executing the queries against the dataset.*
+
+## 5. Technical Notes and Limitations
+
+1. **Query execution:** The SQL statements in the original script are not terminated with semicolons. When executing the entire file, add the required statement terminators or execute the queries individually, depending on the SQL environment.
+
+2. **Execution order:** The description consolidation query must be executed first because subsequent validation and description-length analysis depend on the `apple_store_description_combined` table.
+
+3. **Language-category label:** The final category in the language-based `CASE` expression is labelled `'<30 languages'`, although it represents applications supporting more than 30 languages. This should be corrected to `'>30 languages'`. The existing spelling of `langauges` should also be corrected to `languages`.
+
+4. **Applications with zero ratings:** If unrated applications are represented by `user_rating = 0`, including them in average calculations may reduce the reported averages. A separate analysis excluding unrated applications would help assess the impact.
+
+5. **Association versus correlation:** The queries compare average ratings across different groups. These comparisons can reveal associations but do not establish statistical correlation or causation.
+
+6. **Ranking ties:** `RANK()` assigns the same rank to applications with identical ordering values. Consequently, more than one application may be returned for a genre when a tie occurs at rank 1.
+
+7. **SQL dialect compatibility:** The queries are written for SQLite. Window functions require SQLite version 3.25.0 or later. Other database systems, including MySQL and PostgreSQL, support similar functionality, although minor syntax adjustments may be necessary.
+
+8. **Description-table consistency:** Using `UNION ALL` retains duplicate records. Before joining the consolidated descriptions to the main app table, verify that each app ID has the expected number of description records to avoid unintended row multiplication.
+
+## 6. Conclusion
+
+This project demonstrates how SQL can be used to validate, organize, and analyse app store data to investigate factors associated with user ratings.
+
+The analysis covers app distribution across genres, pricing categories, supported languages, description lengths, and the highest-rated applications within each genre.
+
+Once the query results have been populated, the findings can support evidence-based observations about app characteristics and category-level competition. However, the results should be interpreted carefully: differences in average ratings do not independently establish causation or identify market demand.
+
+## 7. Future Improvements
+
+The following improvements could extend the scope and reliability of the analysis:
+
+- **Refine rating comparisons:** Exclude unrated applications and compare the results with the original averages.
+- **Explore combined factors:** Analyse interactions between pricing categories, supported-language groups, and app genres.
+- **Include additional variables:** Incorporate rating counts, content ratings, app size, and other available app characteristics.
+- **Improve query reusability:** Create SQL views for consolidated description data and frequently used classification logic.
+- **Strengthen statistical analysis:** Use suitable statistical methods to investigate relationships between app characteristics and user ratings.
+- **Develop a dashboard:** Present the key findings through an interactive dashboard using Power BI or another business intelligence platform.
+
+---
+
+**Project Focus:** SQL Data Analysis | Data Validation | Exploratory Data Analysis | Window Functions | App Store Analytics
+
+**Tools:** SQL | SQLite
